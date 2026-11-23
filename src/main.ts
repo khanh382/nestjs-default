@@ -3,10 +3,19 @@ import { AppModule } from './app.module';
 import { ConfigService } from '@nestjs/config';
 import * as cookieParser from 'cookie-parser';
 import { DatabaseExceptionFilter } from './exceptions/database-exception.filter';
+import { HttpExceptionFilter } from './common/filters/http-exception.filter';
+import { TransformInterceptor } from './common/interceptors/transform.interceptor';
+import { STATUS_CODE_HEADER } from './common/interfaces/api-response.interface';
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);
-  app.useGlobalFilters(new DatabaseExceptionFilter());
+
+  // More specific filters first; HttpExceptionFilter catches the rest
+  app.useGlobalFilters(
+    new HttpExceptionFilter(),
+    new DatabaseExceptionFilter(),
+  );
+  app.useGlobalInterceptors(new TransformInterceptor());
 
   const configService = app.get(ConfigService);
 
@@ -38,12 +47,14 @@ async function bootstrap() {
     },
     methods: 'GET,HEAD,PUT,PATCH,POST,DELETE',
     allowedHeaders: 'Content-Type, Accept',
+    exposedHeaders: [STATUS_CODE_HEADER],
     credentials: true, // Cho phép cookie
   });
 
   app.use(cookieParser());
+  app.setGlobalPrefix('api/v1');
   await app.listen(port);
-  console.log(`\uD83D\uDE80 Ứng dụng đang chạy tại: http://localhost:${port}`);
+  console.log(`\uD83D\uDE80 Ứng dụng đang chạy tại: http://localhost:${port}/api/v1`);
 }
 
 bootstrap();

@@ -1,6 +1,12 @@
-import { ExceptionFilter, Catch, ArgumentsHost, HttpStatus } from '@nestjs/common';
+import {
+  ExceptionFilter,
+  Catch,
+  ArgumentsHost,
+  HttpStatus,
+} from '@nestjs/common';
 import { Response } from 'express';
 import { QueryFailedError } from 'typeorm';
+import { STATUS_CODE_HEADER } from '../common/interfaces/api-response.interface';
 
 @Catch(QueryFailedError)
 export class DatabaseExceptionFilter implements ExceptionFilter {
@@ -8,37 +14,41 @@ export class DatabaseExceptionFilter implements ExceptionFilter {
     const ctx = host.switchToHttp();
     const response = ctx.getResponse<Response>();
 
-    // Xử lý lỗi duplicate key
+    // Duplicate key
     if (exception.message.includes('duplicate key')) {
       const field = exception.message.match(/Key \((.*?)\)=/)?.[1];
       const value = exception.message.match(/=\((.*?)\)/)?.[1];
+      const statusCode = HttpStatus.CONFLICT;
 
-      return response.status(HttpStatus.CONFLICT).json({
-        statusCode: HttpStatus.CONFLICT,
-        message: 'Dữ liệu đã tồn tại!',
-        field,
-        value,
+      response.setHeader(STATUS_CODE_HEADER, statusCode);
+      return response.status(statusCode).json({
+        statusCode,
+        message: 'Resource already exists',
+        data: { field, value },
       });
     }
 
-    // Xử lý lỗi validation
+    // Not-null constraint
     if (exception.message.includes('violates not-null constraint')) {
       const field = exception.message.match(/column "(.*?)"/)?.[1];
+      const statusCode = HttpStatus.BAD_REQUEST;
 
-      return response.status(HttpStatus.BAD_REQUEST).json({
-        statusCode: HttpStatus.BAD_REQUEST,
+      response.setHeader(STATUS_CODE_HEADER, statusCode);
+      return response.status(statusCode).json({
+        statusCode,
         message: 'Validation failed',
-        errors: [{
-          field,
-          message: 'Field is required'
-        }]
+        data: {
+          errors: [{ field, message: 'Field is required' }],
+        },
       });
     }
 
-    // Xử lý các lỗi khác
-    return response.status(HttpStatus.INTERNAL_SERVER_ERROR).json({
-      statusCode: HttpStatus.INTERNAL_SERVER_ERROR,
+    const statusCode = HttpStatus.INTERNAL_SERVER_ERROR;
+    response.setHeader(STATUS_CODE_HEADER, statusCode);
+    return response.status(statusCode).json({
+      statusCode,
       message: 'Internal server error',
+      data: null,
     });
   }
-} 
+}
